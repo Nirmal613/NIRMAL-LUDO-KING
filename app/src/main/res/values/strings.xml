@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">Nirmal Ludo King</string>
+    <string name="quick_play">QUICK PLAY</string>
+    <string name="custom_match">Custom Match</string>
+    <string name="daily_rewards">Daily Rewards</string>
+    <string name="royal_vault">Royal Vault</string>
+    <string name="leaderboard">Leaderboard</string>
+    <string name="audio_settings">Audio Settings</string>
+    <string name="mute_all">Mute All</string>
+    <string name="unmute_all">Unmute Audio</string>
+    <string name="rematch">Quick Rematch</string>
+</resources>
