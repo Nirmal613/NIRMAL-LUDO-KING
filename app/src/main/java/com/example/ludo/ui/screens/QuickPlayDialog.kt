@@ -1,6 +1,7 @@
+Kotlin
+
 package com.example.ludo.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -9,11 +10,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CloudOff
@@ -26,10 +29,17 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -37,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.example.ludo.data.FirebaseLudoRepository
 import com.example.ludo.engine.MatchDurationPreference
 import com.example.ludo.ui.QuickPlayPhase
 import com.example.ludo.ui.QuickPlayUiState
@@ -59,6 +70,67 @@ fun QuickPlayDialog(
 ) {
     if (!state.isVisible) return
 
+    // Firebase configuration may not yet be injected into the APK.
+    val repository = remember {
+        runCatching { FirebaseLudoRepository() }.getOrNull()
+    }
+
+    var firebaseReady by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+
+    var joinCode by remember { mutableStateOf("") }
+    var playerName by remember { mutableStateOf("Player") }
+    var activeRoomCode by remember { mutableStateOf<String?>(null) }
+    var onlineRoom by remember {
+        mutableStateOf<FirebaseLudoRepository.OnlineRoom?>(null)
+    }
+
+    LaunchedEffect(state.isVisible, repository) {
+        if (repository == null) {
+            message = "Firebase configuration APK mein abhi available nahi hai."
+            return@LaunchedEffect
+        }
+
+        loading = true
+        repository.signIn(
+            onSuccess = {
+                firebaseReady = true
+                loading = false
+                message = "Firebase connected. Online room ready hai."
+            },
+            onError = {
+                loading = false
+                message = it
+            }
+        )
+    }
+
+    DisposableEffect(activeRoomCode, repository) {
+        val code = activeRoomCode
+        val subscription =
+            if (repository != null && !code.isNullOrBlank()) {
+                repository.observeRoom(
+                    roomCode = code,
+                    onUpdate = { room ->
+                        onlineRoom = room
+                        if (room == null) {
+                            message = "Room ab available nahi hai."
+                        }
+                    },
+                    onError = { error ->
+                        message = error
+                    }
+                )
+            } else {
+                null
+            }
+
+        onDispose {
+            subscription?.remove()
+        }
+    }
+
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             color = RoyalNavy,
@@ -69,26 +141,42 @@ fun QuickPlayDialog(
                 .testTag("quick_play_dialog")
         ) {
             Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier
+                    .padding(18.dp)
+                    .heightIn(max = 650.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Bolt, contentDescription = null, tint = RoyalGold, modifier = Modifier.size(28.dp))
+                    Icon(
+                        Icons.Filled.Bolt,
+                        contentDescription = null,
+                        tint = RoyalGold,
+                        modifier = Modifier.size(28.dp)
+                    )
                     Spacer(Modifier.width(6.dp))
-                    Text("QUICK PLAY", style = MaterialTheme.typography.headlineMedium, color = RoyalGold)
+                    Text(
+                        "QUICK PLAY",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = RoyalGold
+                    )
                 }
 
                 when (state.phase) {
                     QuickPlayPhase.CONFIG -> {
                         Text(
-                            text = "Choose player count & match timer for instant matchmaking.",
-                            style = MaterialTheme.typography.bodyMedium,
+                            "Choose players and match duration.",
                             color = TextMuted,
                             textAlign = TextAlign.Center
                         )
 
-                        Text("Players", style = MaterialTheme.typography.labelLarge, color = TextLight, modifier = Modifier.align(Alignment.Start))
+                        Text(
+                            "Players",
+                            color = TextLight,
+                            modifier = Modifier.align(Alignment.Start)
+                        )
+
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -96,9 +184,8 @@ fun QuickPlayDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             (2..6).forEach { count ->
-                                val selected = state.playerCount == count
                                 FilterChip(
-                                    selected = selected,
+                                    selected = state.playerCount == count,
                                     onClick = { onSelectPlayerCount(count) },
                                     label = { Text("${count}P") },
                                     colors = FilterChipDefaults.filterChipColors(
@@ -107,12 +194,19 @@ fun QuickPlayDialog(
                                         containerColor = RoyalVelvet,
                                         labelColor = TextLight
                                     ),
-                                    modifier = Modifier.testTag("quick_play_count_$count")
+                                    modifier = Modifier.testTag(
+                                        "quick_play_count_$count"
+                                    )
                                 )
                             }
                         }
 
-                        Text("Match Duration", style = MaterialTheme.typography.labelLarge, color = TextLight, modifier = Modifier.align(Alignment.Start))
+                        Text(
+                            "Match Duration",
+                            color = TextLight,
+                            modifier = Modifier.align(Alignment.Start)
+                        )
+
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -120,9 +214,8 @@ fun QuickPlayDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             MatchDurationPreference.entries.forEach { pref ->
-                                val selected = state.duration == pref
                                 FilterChip(
-                                    selected = selected,
+                                    selected = state.duration == pref,
                                     onClick = { onSelectDuration(pref) },
                                     label = { Text(pref.label) },
                                     colors = FilterChipDefaults.filterChipColors(
@@ -130,75 +223,353 @@ fun QuickPlayDialog(
                                         selectedLabelColor = RoyalNavyDeep,
                                         containerColor = RoyalVelvet,
                                         labelColor = TextLight
-                                    ),
-                                    modifier = Modifier.testTag("quick_play_duration_${pref.name}")
+                                    )
                                 )
                             }
                         }
 
                         Button(
                             onClick = onStartSearch,
-                            colors = ButtonDefaults.buttonColors(containerColor = RoyalGold, contentColor = RoyalNavyDeep),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = RoyalGold,
+                                contentColor = RoyalNavyDeep
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(50.dp)
+                                .height(48.dp)
                                 .testTag("quick_play_find_match_button")
                         ) {
-                            Text("Find Players Now", fontWeight = FontWeight.Bold)
+                            Text(
+                                "Find Players Now",
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
 
                     QuickPlayPhase.SEARCHING -> {
-                        Spacer(Modifier.height(8.dp))
-                        CircularProgressIndicator(color = RoyalGold, modifier = Modifier.size(48.dp))
-                        Text(
-                            text = "Searching ${state.playerCount}-Player Arena (${state.duration.label})...",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = TextLight,
-                            textAlign = TextAlign.Center
+                        CircularProgressIndicator(
+                            color = RoyalGold,
+                            modifier = Modifier.size(42.dp)
                         )
                         Text(
-                            text = "Looking for available online players",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextMuted
+                            "Searching ${state.playerCount}-Player Arena...",
+                            color = TextLight
+                        )
+                        Text(
+                            "Use the Online Room section below to create or join a private room.",
+                            color = TextMuted,
+                            textAlign = TextAlign.Center
                         )
                     }
 
                     QuickPlayPhase.ONLINE_UNAVAILABLE -> {
                         Icon(
                             Icons.Filled.CloudOff,
-                            contentDescription = "Online Matchmaking Unavailable",
+                            contentDescription = null,
                             tint = RoyalGold,
-                            modifier = Modifier.size(44.dp)
+                            modifier = Modifier.size(42.dp)
                         )
                         Text(
-                            text = "Online Players Unavailable",
-                            style = MaterialTheme.typography.titleLarge,
+                            "Quick matchmaking is not connected yet.",
                             color = TextLight
-                        )
-                        Text(
-                            text = "Live online rooms require cloud sync, which is currently disabled. Start immediately with ${state.playerCount - 1} smart computer opponents!",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextMuted,
-                            textAlign = TextAlign.Center
                         )
                         Button(
                             onClick = onPlayWithAi,
-                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldAccent, contentColor = RoyalNavyDeep),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                                .testTag("quick_play_start_ai_button")
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = EmeraldAccent,
+                                contentColor = RoyalNavyDeep
+                            ),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(Icons.Filled.SmartToy, contentDescription = null)
+                            Icon(
+                                Icons.Filled.SmartToy,
+                                contentDescription = null
+                            )
                             Spacer(Modifier.width(8.dp))
-                            Text("Play vs ${state.playerCount - 1} Computer Opponents", fontWeight = FontWeight.Bold)
+                            Text("Play vs Computer")
                         }
                         OutlinedButton(
                             onClick = onStartSearch,
-                            modifier = Modifier.fillMaxWidth().height(46.dp)
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Retry Online Search", color = TextLight)
+                            Text(
+                                "Retry",
+                                color = TextLight
+                            )
+                        }
+                    }
+                }
+
+                // ONLINE MULTIPLAYER ROOM
+                Surface(
+                    color = RoyalVelvet,
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            "ONLINE MULTIPLAYER",
+                            color = RoyalGold,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+
+                        Text(
+                            if (firebaseReady) {
+                                "Firebase connected"
+                            } else {
+                                "Connecting to Firebase..."
+                            },
+                            color = if (firebaseReady) EmeraldAccent else TextMuted
+                        )
+
+                        if (loading) {
+                            CircularProgressIndicator(
+                                color = RoyalGold,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+
+                        if (activeRoomCode == null) {
+                            Button(
+                                onClick = {
+                                    val repo = repository
+                                    if (repo == null) {
+                                        message = "Firebase configuration missing."
+                                    } else if (!firebaseReady) {
+                                        message = "Firebase login ka wait karein."
+                                    } else {
+                                        loading = true
+                                        message = "Creating room..."
+
+                                        repo.createRoom(
+                                            playerName = "Nirmal Gupta",
+                                            avatarId = "king",
+                                            maxPlayers = state.playerCount,
+                                            onSuccess = { code ->
+                                                loading = false
+                                                activeRoomCode = code
+                                                message = "Room created successfully!"
+                                            },
+                                            onError = { error ->
+                                                loading = false
+                                                message = error
+                                            }
+                                        )
+                                    }
+                                },
+                                enabled = firebaseReady && !loading,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = RoyalGold,
+                                    contentColor = RoyalNavyDeep
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Create Private Room")
+                            }
+
+                            Text(
+                                "OR JOIN WITH ROOM CODE",
+                                color = TextMuted,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+
+                            OutlinedTextField(
+                                value = joinCode,
+                                onValueChange = {
+                                    joinCode = it.uppercase()
+                                        .filter { ch ->
+                                            ch.isLetterOrDigit()
+                                        }
+                                        .take(6)
+                                },
+                                label = { Text("6-character Room Code") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            OutlinedTextField(
+                                value = playerName,
+                                onValueChange = {
+                                    playerName = it.take(16)
+                                },
+                                label = { Text("Your Player Name") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            OutlinedButton(
+                                onClick = {
+                                    val repo = repository
+                                    if (repo == null) {
+                                        message = "Firebase configuration missing."
+                                    } else if (!firebaseReady) {
+                                        message = "Firebase login ka wait karein."
+                                    } else if (joinCode.length != 6) {
+                                        message = "6-character Room Code enter karein."
+                                    } else {
+                                        loading = true
+                                        message = "Joining room..."
+
+                                        repo.joinRoom(
+                                            roomCode = joinCode,
+                                            playerName = playerName,
+                                            avatarId = "king",
+                                            onSuccess = { code ->
+                                                loading = false
+                                                activeRoomCode = code
+                                                message = "Room joined successfully!"
+                                            },
+                                            onError = { error ->
+                                                loading = false
+                                                message = error
+                                            }
+                                        )
+                                    }
+                                },
+                                enabled = firebaseReady && !loading,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Join Room", color = TextLight)
+                            }
+                        } else {
+                            Text(
+                                "ROOM CODE",
+                                color = TextMuted
+                            )
+                            Text(
+                                activeRoomCode ?: "",
+                                color = RoyalGold,
+                                style = MaterialTheme.typography.headlineLarge,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+
+                            Text(
+                                "Share this code with friends.",
+                                color = TextLight
+                            )
+
+                            val room = onlineRoom
+
+                            if (room == null) {
+                                CircularProgressIndicator(
+                                    color = RoyalGold,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            } else {
+                                Text(
+                                    "Players: ${room.players.size}/${room.maxPlayers}",
+                                    color = RoyalGold,
+                                    fontWeight = FontWeight.Bold
+                                )
+
+                                room.players.forEach { player ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement =
+                                            Arrangement.SpaceBetween,
+                                        verticalAlignment =
+                                            Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            "${player.seat + 1}. ${player.name}",
+                                            color = TextLight
+                                        )
+                                        Text(
+                                            if (player.isReady) "READY" else "WAITING",
+                                            color = if (player.isReady) {
+                                                EmeraldAccent
+                                            } else {
+                                                TextMuted
+                                            }
+                                        )
+                                    }
+                                }
+
+                                val myUid = repository?.currentUid
+                                val myPlayer = room.players.firstOrNull {
+                                    it.uid == myUid
+                                }
+
+                                if (myPlayer != null && myPlayer.seat != 0) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            repository?.setReady(
+                                                roomCode = room.roomCode,
+                                                ready = !myPlayer.isReady,
+                                                onSuccess = {
+                                                    message = if (myPlayer.isReady) {
+                                                        "You are not ready."
+                                                    } else {
+                                                        "You are ready!"
+                                                    }
+                                                },
+                                                onError = { message = it }
+                                            )
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            if (myPlayer.isReady) {
+                                                "Cancel Ready"
+                                            } else {
+                                                "I'm Ready"
+                                            },
+                                            color = TextLight
+                                        )
+                                    }
+                                }
+
+                                if (room.hostUid == myUid) {
+                                    Text(
+                                        "You are the room host.",
+                                        color = RoyalGold
+                                    )
+                                    Text(
+                                        "Room lobby is live. Turn-by-turn game synchronization will be connected in the next integration step.",
+                                        color = TextMuted,
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    val repo = repository
+                                    val code = activeRoomCode
+                                    if (repo != null && code != null) {
+                                        loading = true
+                                        repo.leaveRoom(
+                                            roomCode = code,
+                                            onSuccess = {
+                                                loading = false
+                                                activeRoomCode = null
+                                                onlineRoom = null
+                                                message = "You left the room."
+                                            },
+                                            onError = {
+                                                loading = false
+                                                message = it
+                                            }
+                                        )
+                                    }
+                                },
+                                enabled = !loading,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Leave Room", color = TextLight)
+                            }
+                        }
+
+                        if (message.isNotBlank()) {
+                            Text(
+                                message,
+                                color = RoyalGold,
+                                style = MaterialTheme.typography.bodySmall
+                            )
                         }
                     }
                 }
