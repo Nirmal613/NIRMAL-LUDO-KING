@@ -59,6 +59,13 @@ class FirebaseLudoRepository(
             registrations.forEach { it.remove() }
         }
     }
+    class GameStateSubscription internal constructor(
+        private val registration: ListenerRegistration
+    ) {
+        fun remove() {
+            registration.remove()
+        }
+    }
 
     /**
      * Current Firebase user ID.
@@ -81,7 +88,7 @@ class FirebaseLudoRepository(
             onSuccess(existingUser.uid)
             return
         }
-
+   
         auth.signInAnonymously()
             .addOnSuccessListener { result ->
                 val uid = result.user?.uid
