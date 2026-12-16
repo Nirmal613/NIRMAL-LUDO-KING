@@ -693,7 +693,37 @@ class FirebaseLudoRepository(
             }
     }
         
-    
+    fun observeGameState(
+    roomCode: String,
+    onUpdate: (Map<String, Any?>?) -> Unit,
+    onError: (String) -> Unit
+): GameStateSubscription {
+
+    val code = roomCode.trim().uppercase(Locale.ROOT)
+
+    val registration = db.collection(ROOMS)
+        .document(code)
+        .addSnapshotListener { snapshot, error ->
+
+            if (error != null) {
+                onError(error.message ?: "Game listener error.")
+                return@addSnapshotListener
+            }
+
+            if (snapshot == null || !snapshot.exists()) {
+                onUpdate(null)
+                return@addSnapshotListener
+            }
+
+            @Suppress("UNCHECKED_CAST")
+            val gameData =
+                snapshot.get("gameState") as? Map<String, Any?>
+
+            onUpdate(gameData)
+        }
+
+    return GameStateSubscription(registration)
+}
     /**
      * Leave a room.
      * Host leaving closes the room.
