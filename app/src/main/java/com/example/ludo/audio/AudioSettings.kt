@@ -1,155 +1,428 @@
 
-package com.example.ludo.audio
+package com.example.ludo.ui.components
 
-import android.content.Context
-import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.booleanPreferencesKey
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.floatPreferencesKey
-import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Vibration
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import com.example.ludo.audio.AudioSettings
+import com.example.ui.theme.RoyalGold
+import com.example.ui.theme.RoyalNavy
+import com.example.ui.theme.RoyalNavyDeep
+import com.example.ui.theme.RoyalVelvet
+import com.example.ui.theme.RubyAccent
+import com.example.ui.theme.TextLight
+import com.example.ui.theme.TextMuted
 
-private val Context.audioDataStore: DataStore<Preferences> by
-    preferencesDataStore(name = "nirmal_ludo_audio_prefs")
-
-data class AudioSettings(
-    val masterVolume: Float = 0.85f,
-    val musicVolume: Float = 0.45f,
-    val sfxVolume: Float = 0.90f,
-    val voiceVolume: Float = 0.85f,
-
-    val masterEnabled: Boolean = true,
-    val musicEnabled: Boolean = true,
-    val sfxEnabled: Boolean = true,
-    val voiceEnabled: Boolean = true,
-    val timerSoundsEnabled: Boolean = true,
-    val isMutedAll: Boolean = false,
-    val vibrationEnabled: Boolean = true,
-
-    // Hindi is the default voice language.
-    val voiceLanguage: String = "hi-IN"
+@Composable
+fun AudioSettingsDialog(
+    settings: AudioSettings,
+    onUpdateSettings: ((AudioSettings) -> AudioSettings) -> Unit,
+    onToggleMuteAll: () -> Unit,
+    onDismiss: () -> Unit
 ) {
-    val effectiveMusicVolume: Float
-        get() = if (isMutedAll || !masterEnabled || !musicEnabled) {
-            0f
-        } else {
-            (masterVolume * musicVolume).coerceIn(0f, 1f)
-        }
-
-    val effectiveSfxVolume: Float
-        get() = if (isMutedAll || !masterEnabled || !sfxEnabled) {
-            0f
-        } else {
-            (masterVolume * sfxVolume).coerceIn(0f, 1f)
-        }
-
-    val effectiveTimerVolume: Float
-        get() = if (
-            isMutedAll || !masterEnabled ||
-            !sfxEnabled || !timerSoundsEnabled
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            color = RoyalNavy,
+            shape = RoundedCornerShape(24.dp),
+            tonalElevation = 8.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("audio_settings_dialog")
         ) {
-            0f
-        } else {
-            (masterVolume * sfxVolume).coerceIn(0f, 1f)
-        }
+            Column(
+                modifier = Modifier
+                    .padding(20.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Audio & Haptics",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = RoyalGold
+                    )
 
-    val effectiveVoiceVolume: Float
-        get() = if (isMutedAll || !masterEnabled || !voiceEnabled) {
-            0f
-        } else {
-            (masterVolume * voiceVolume).coerceIn(0f, 1f)
+                    Button(
+                        onClick = onToggleMuteAll,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (settings.isMutedAll) {
+                                RubyAccent
+                            } else {
+                                RoyalVelvet
+                            },
+                            contentColor = TextLight
+                        ),
+                        modifier = Modifier
+                            .height(40.dp)
+                            .testTag("mute_all_button")
+                    ) {
+                        Icon(
+                            imageVector = if (settings.isMutedAll) {
+                                Icons.AutoMirrored.Filled.VolumeOff
+                            } else {
+                                Icons.AutoMirrored.Filled.VolumeUp
+                            },
+                            contentDescription = "Mute All"
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            if (settings.isMutedAll) "Muted" else "Mute All"
+                        )
+                    }
+                }
+
+                AudioSliderCategory(
+                    icon = Icons.AutoMirrored.Filled.VolumeUp,
+                    title = "Master Volume",
+                    volume = settings.masterVolume,
+                    enabled = settings.masterEnabled && !settings.isMutedAll,
+                    switchTag = "switch_master_audio",
+                    sliderTag = "slider_master_audio",
+                    onToggle = { checked ->
+                        onUpdateSettings {
+                            it.copy(
+                                masterEnabled = checked,
+                                isMutedAll = false
+                            )
+                        }
+                    },
+                    onVolumeChange = { value ->
+                        onUpdateSettings {
+                            it.copy(
+                                masterVolume = value,
+                                isMutedAll = false
+                            )
+                        }
+                    }
+                )
+
+                AudioSliderCategory(
+                    icon = Icons.Filled.MusicNote,
+                    title = "Background Music",
+                    volume = settings.musicVolume,
+                    enabled = settings.musicEnabled && !settings.isMutedAll,
+                    switchTag = "switch_music_audio",
+                    sliderTag = "slider_music_audio",
+                    onToggle = { checked ->
+                        onUpdateSettings {
+                            it.copy(musicEnabled = checked)
+                        }
+                    },
+                    onVolumeChange = { value ->
+                        onUpdateSettings {
+                            it.copy(musicVolume = value)
+                        }
+                    }
+                )
+
+                AudioSliderCategory(
+                    icon = Icons.Filled.NotificationsActive,
+                    title = "Sound Effects",
+                    volume = settings.sfxVolume,
+                    enabled = settings.sfxEnabled && !settings.isMutedAll,
+                    switchTag = "switch_sfx_audio",
+                    sliderTag = "slider_sfx_audio",
+                    onToggle = { checked ->
+                        onUpdateSettings {
+                            it.copy(sfxEnabled = checked)
+                        }
+                    },
+                    onVolumeChange = { value ->
+                        onUpdateSettings {
+                            it.copy(sfxVolume = value)
+                        }
+                    }
+                )
+
+                AudioSliderCategory(
+                    icon = Icons.Filled.RecordVoiceOver,
+                    title = "Voice Announcements",
+                    volume = settings.voiceVolume,
+                    enabled = settings.voiceEnabled && !settings.isMutedAll,
+                    switchTag = "switch_voice_audio",
+                    sliderTag = "slider_voice_audio",
+                    onToggle = { checked ->
+                        onUpdateSettings {
+                            it.copy(voiceEnabled = checked)
+                        }
+                    },
+                    onVolumeChange = { value ->
+                        onUpdateSettings {
+                            it.copy(voiceVolume = value)
+                        }
+                    }
+                )
+
+                Surface(
+                    color = RoyalVelvet,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Voice Language / आवाज़ की भाषा",
+                            color = TextLight,
+                            style = MaterialTheme.typography.titleMedium
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    onUpdateSettings {
+                                        it.copy(voiceLanguage = "hi-IN")
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (
+                                        settings.voiceLanguage == "hi-IN"
+                                    ) RoyalGold else RoyalNavyDeep,
+                                    contentColor = if (
+                                        settings.voiceLanguage == "hi-IN"
+                                    ) RoyalNavyDeep else TextLight
+                                )
+                            ) {
+                                Text("हिन्दी")
+                            }
+
+                            Button(
+                                onClick = {
+                                    onUpdateSettings {
+                                        it.copy(voiceLanguage = "en-IN")
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (
+                                        settings.voiceLanguage == "en-IN"
+                                    ) RoyalGold else RoyalNavyDeep,
+                                    contentColor = if (
+                                        settings.voiceLanguage == "en-IN"
+                                    ) RoyalNavyDeep else TextLight
+                                )
+                            ) {
+                                Text("English")
+                            }
+                        }
+                    }
+                }
+
+                AudioToggleRow(
+                    icon = Icons.Filled.Timer,
+                    title = "Countdown & Timer Sounds",
+                    checked = settings.timerSoundsEnabled && !settings.isMutedAll,
+                    switchTag = "switch_timer_audio",
+                    onCheckedChange = { checked ->
+                        onUpdateSettings {
+                            it.copy(timerSoundsEnabled = checked)
+                        }
+                    }
+                )
+
+                AudioToggleRow(
+                    icon = Icons.Filled.Vibration,
+                    title = "Vibration Feedback",
+                    checked = settings.vibrationEnabled,
+                    switchTag = "switch_vibration",
+                    onCheckedChange = { checked ->
+                        onUpdateSettings {
+                            it.copy(vibrationEnabled = checked)
+                        }
+                    }
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.testTag(
+                            "close_audio_settings_button"
+                        )
+                    ) {
+                        Text(
+                            "Done",
+                            color = RoyalGold,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
         }
+    }
 }
 
-class AudioSettingsRepository(private val context: Context) {
-
-    private object Keys {
-        val MASTER_VOL = floatPreferencesKey("master_volume")
-        val MUSIC_VOL = floatPreferencesKey("music_volume")
-        val SFX_VOL = floatPreferencesKey("sfx_volume")
-        val VOICE_VOL = floatPreferencesKey("voice_volume")
-
-        val MASTER_ON = booleanPreferencesKey("master_enabled")
-        val MUSIC_ON = booleanPreferencesKey("music_enabled")
-        val SFX_ON = booleanPreferencesKey("sfx_enabled")
-        val VOICE_ON = booleanPreferencesKey("voice_enabled")
-        val TIMER_ON = booleanPreferencesKey("timer_sounds_enabled")
-        val MUTE_ALL = booleanPreferencesKey("is_muted_all")
-        val VIBRATION_ON = booleanPreferencesKey("vibration_enabled")
-
-        val VOICE_LANGUAGE = stringPreferencesKey("voice_language")
-    }
-
-    val settingsFlow: Flow<AudioSettings> =
-        context.audioDataStore.data.map { prefs ->
-
-            AudioSettings(
-                masterVolume = prefs[Keys.MASTER_VOL] ?: 0.85f,
-                musicVolume = prefs[Keys.MUSIC_VOL] ?: 0.45f,
-                sfxVolume = prefs[Keys.SFX_VOL] ?: 0.90f,
-                voiceVolume = prefs[Keys.VOICE_VOL] ?: 0.85f,
-
-                masterEnabled = prefs[Keys.MASTER_ON] ?: true,
-                musicEnabled = prefs[Keys.MUSIC_ON] ?: true,
-                sfxEnabled = prefs[Keys.SFX_ON] ?: true,
-                voiceEnabled = prefs[Keys.VOICE_ON] ?: true,
-                timerSoundsEnabled = prefs[Keys.TIMER_ON] ?: true,
-                isMutedAll = prefs[Keys.MUTE_ALL] ?: false,
-                vibrationEnabled = prefs[Keys.VIBRATION_ON] ?: true,
-
-                voiceLanguage = prefs[Keys.VOICE_LANGUAGE] ?: "hi-IN"
-            )
-        }
-
-    suspend fun updateSettings(
-        transform: (AudioSettings) -> AudioSettings
+@Composable
+private fun AudioSliderCategory(
+    icon: ImageVector,
+    title: String,
+    volume: Float,
+    enabled: Boolean,
+    switchTag: String,
+    sliderTag: String,
+    onToggle: (Boolean) -> Unit,
+    onVolumeChange: (Float) -> Unit
+) {
+    Surface(
+        color = RoyalVelvet,
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth()
     ) {
-        context.audioDataStore.edit { prefs ->
-
-            val current = AudioSettings(
-                masterVolume = prefs[Keys.MASTER_VOL] ?: 0.85f,
-                musicVolume = prefs[Keys.MUSIC_VOL] ?: 0.45f,
-                sfxVolume = prefs[Keys.SFX_VOL] ?: 0.90f,
-                voiceVolume = prefs[Keys.VOICE_VOL] ?: 0.85f,
-
-                masterEnabled = prefs[Keys.MASTER_ON] ?: true,
-                musicEnabled = prefs[Keys.MUSIC_ON] ?: true,
-                sfxEnabled = prefs[Keys.SFX_ON] ?: true,
-                voiceEnabled = prefs[Keys.VOICE_ON] ?: true,
-                timerSoundsEnabled = prefs[Keys.TIMER_ON] ?: true,
-                isMutedAll = prefs[Keys.MUTE_ALL] ?: false,
-                vibrationEnabled = prefs[Keys.VIBRATION_ON] ?: true,
-
-                voiceLanguage = prefs[Keys.VOICE_LANGUAGE] ?: "hi-IN"
+        Column(
+            modifier = Modifier.padding(
+                horizontal = 14.dp,
+                vertical = 10.dp
             )
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        icon,
+                        contentDescription = null,
+                        tint = RoyalGold
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TextLight
+                    )
+                }
 
-            val next = transform(current)
+                Switch(
+                    checked = enabled,
+                    onCheckedChange = onToggle,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = RoyalNavyDeep,
+                        checkedTrackColor = RoyalGold
+                    ),
+                    modifier = Modifier.testTag(switchTag)
+                )
+            }
 
-            prefs[Keys.MASTER_VOL] =
-                next.masterVolume.coerceIn(0f, 1f)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Slider(
+                    value = volume,
+                    onValueChange = onVolumeChange,
+                    enabled = enabled,
+                    colors = SliderDefaults.colors(
+                        thumbColor = RoyalGold,
+                        activeTrackColor = RoyalGold,
+                        inactiveTrackColor = RoyalNavyDeep
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag(sliderTag)
+                )
 
-            prefs[Keys.MUSIC_VOL] =
-                next.musicVolume.coerceIn(0f, 1f)
+                Spacer(Modifier.width(8.dp))
 
-            prefs[Keys.SFX_VOL] =
-                next.sfxVolume.coerceIn(0f, 1f)
+                Text(
+                    text = "${(volume * 100).toInt()}%",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = TextMuted
+                )
+            }
+        }
+    }
+}
 
-            prefs[Keys.VOICE_VOL] =
-                next.voiceVolume.coerceIn(0f, 1f)
+@Composable
+private fun AudioToggleRow(
+    icon: ImageVector,
+    title: String,
+    checked: Boolean,
+    switchTag: String,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Surface(
+        color = RoyalVelvet,
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = RoyalGold
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = TextLight
+                )
+            }
 
-            prefs[Keys.MASTER_ON] = next.masterEnabled
-            prefs[Keys.MUSIC_ON] = next.musicEnabled
-            prefs[Keys.SFX_ON] = next.sfxEnabled
-            prefs[Keys.VOICE_ON] = next.voiceEnabled
-            prefs[Keys.TIMER_ON] = next.timerSoundsEnabled
-            prefs[Keys.MUTE_ALL] = next.isMutedAll
-            prefs[Keys.VIBRATION_ON] = next.vibrationEnabled
-
-            prefs[Keys.VOICE_LANGUAGE] =
-                if (next.voiceLanguage == "en-IN") "en-IN" else "hi-IN"
+            Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = RoyalNavyDeep,
+                    checkedTrackColor = RoyalGold
+                ),
+                modifier = Modifier.testTag(switchTag)
+            )
         }
     }
 }
