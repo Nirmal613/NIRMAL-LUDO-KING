@@ -690,70 +690,63 @@ class FirebaseLudoRepository(
      * Leave a room.
      * Host leaving closes the room.
      */
-    fun leaveRoom(
-        roomCode: String,
-        onSuccess: () -> Unit,
-        onError: (String) -> Unit
-    ) {
-        val uid = currentUid
 
-        if (uid.isNullOrBlank()) {
-            onError("Firebase login required.")
-            return
-        }
-
-        val roomRef = db.collection(ROOMS)
-            .document(roomCode.trim().uppercase(Locale.ROOT))
-
-        roomRef.get()
-            .addOnSuccessListener { snapshot ->
-
-                if (!snapshot.exists()) {
-                    onSuccess()
-                    return@addOnSuccessListener
-                }
-
-                val isHost = snapshot.getString("hostUid") == uid
-
-                roomRef.collection(PLAYERS)
-                    .document(uid)
-                    .delete()
-                    .addOnSuccessListener {
-
-                        if (isHost) {
-                            roomRef.update(
-                                mapOf(
-                                    "status" to "closed",
-                                    "updatedAt" to FieldValue.serverTimestamp()
-                                )
-                            ).addOnSuccessListener {
-                                onSuccess()
-                            }.addOnFailureListener { error ->
-                                onError(
-                                    error.message ?: "Room close failed."
-                                )
-                            }
-                        } else {
-                            roomRef.update(
-                                "updatedAt",
-                                FieldValue.serverTimestamp()
-                            ).addOnSuccessListener {
-                                onSuccess()
-                            }.addOnFailureListener { error ->
-                                onError(
-                                    error.message ?: "Room update failed."
-                                )
-                            }
-                        }
-                    }
-                    .addOnFailureListener { error ->
-                        onError(error.message ?: "Room leave failed.")
-                    }
-            }
-            .addOnFailureListener { error ->
-                onError(error.message ?: "Room load failed.")
-            }
+fun leaveRoom(
+    roomCode: String,
+    onSuccess: () -> Unit,
+    onError: (String) -> Unit
+) {
+    val uid = currentUid
+    if (uid.isNullOrBlank()) {
+        onError("Firebase login required.")
+        return
     }
+
+    val roomRef = db.collection(ROOMS)
+        .document(roomCode.trim().uppercase(Locale.ROOT))
+
+    roomRef.get()
+        .addOnSuccessListener { snapshot ->
+            if (!snapshot.exists()) {
+                onSuccess()
+                return@addOnSuccessListener
+            }
+
+            val isHost = snapshot.getString("hostUid") == uid
+            val playerRef = roomRef.collection(PLAYERS).document(uid)
+
+            val roomUpdate = if (isHost) {
+                roomRef.update(
+                    mapOf(
+                        "status" to "closed",
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            } else {
+                roomRef.update(
+                    "updatedAt",
+                    FieldValue.serverTimestamp()
+                )
+            }
+
+            roomUpdate
+                .addOnSuccessListener {
+                    playerRef.delete()
+                        .addOnSuccessListener {
+                            onSuccess()
+                        }
+                        .addOnFailureListener { error ->
+                            onError(error.message ?: "Room leave failed.")
+                        }
+                }
+                .addOnFailureListener { error ->
+                    onError(error.message ?: "Room update failed.")
+                }
+        }
+        .addOnFailureListener { error ->
+            onError(error.message ?: "Room load failed.")
+        }
+}
 
     /**
      * Look up a player using their Friend ID.
