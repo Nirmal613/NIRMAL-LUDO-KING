@@ -1,0 +1,92 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isRoomMember(roomId) {
+      return signedIn() &&
+        exists(
+          /databases/$(database)/documents/rooms/$(roomId)/players/$(request.auth.uid)
+        );
+    }
+
+    function isRoomHost(roomId) {
+      return signedIn() &&
+        get(
+          /databases/$(database)/documents/rooms/$(roomId)
+        ).data.hostUid == request.auth.uid;
+    }
+
+    // PLAYER PROFILES AND FRIEND IDs
+    match /users/{userId} {
+      allow read: if signedIn();
+
+      allow create, update: if signedIn()
+        && request.auth.uid == userId;
+
+      allow delete: if false;
+    }
+
+    // ONLINE GAME ROOMS
+    match /rooms/{roomId} {
+
+      allow read: if signedIn();
+
+      allow create: if signedIn()
+        && request.resource.data.hostUid == request.auth.uid
+        && request.resource.data.status == "waiting"
+        && request.resource.data.maxPlayers >= 2
+        && request.resource.data.maxPlayers <= 6;
+
+      allow update: if isRoomMember(roomId)
+        && request.resource.data.hostUid == resource.data.hostUid
+        && request.resource.data.diff(resource.data)
+          .affectedKeys()
+          .hasOnly([
+            "status",
+            "updatedAt",
+            "gameState",
+            "lastUpdatedBy"
+          ])
+        && (
+          !request.resource.data.diff(resource.data)
+            .affectedKeys().hasAny(["status"])
+          || isRoomHost(roomId)
+        );
+
+      allow delete: if false;
+
+      // ROOM PLAYERS
+      match /players/{playerId} {
+
+        allow read: if signedIn();
+
+        allow create: if signedIn()
+          && request.auth.uid == playerId
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.seat >= 0
+          && request.resource.data.seat <= 5;
+
+        allow update: if signedIn()
+          && request.auth.uid == playerId
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.diff(resource.data)
+            .affectedKeys()
+            .hasOnly([
+              "isReady",
+              "updatedAt",
+              "name",
+              "avatarId",
+              "friendId"
+            ]);
+
+        allow delete: if signedIn()
+          && request.auth.uid == playerId;
+      }
+    }
+  }
+}
