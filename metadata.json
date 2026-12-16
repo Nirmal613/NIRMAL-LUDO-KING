@@ -1,0 +1,6 @@
+{
+  "name": "Nirmal Ludo King",
+  "description": "Royal 2-to-6 player Ludo board game with online Quick Play matchmaking, smart AI opponents, custom dice & token skins, complete audio & voice announcements, daily rewards, and leaderboards.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
