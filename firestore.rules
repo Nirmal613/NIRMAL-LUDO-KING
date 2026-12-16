@@ -1,3 +1,4 @@
+
 rules_version = '2';
 
 service cloud.firestore {
@@ -7,22 +8,44 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function roomExists(roomId) {
+      return exists(
+        /databases/$(database)/documents/rooms/$(roomId)
+      );
+    }
+
     function isRoomMember(roomId) {
-      return signedIn() &&
-        exists(
+      return signedIn()
+        && exists(
           /databases/$(database)/documents/rooms/$(roomId)/players/$(request.auth.uid)
         );
     }
 
     function isRoomHost(roomId) {
-      return signedIn() &&
-        get(
+      return signedIn()
+        && roomExists(roomId)
+        && get(
           /databases/$(database)/documents/rooms/$(roomId)
         ).data.hostUid == request.auth.uid;
     }
 
-    // PLAYER PROFILES AND FRIEND IDs
+    function roomIsWaiting(roomId) {
+      return roomExists(roomId)
+        && get(
+          /databases/$(database)/documents/rooms/$(roomId)
+        ).data.status == "waiting";
+    }
+
+    function roomIsPlaying(roomId) {
+      return roomExists(roomId)
+        && get(
+          /databases/$(database)/documents/rooms/$(roomId)
+        ).data.status == "playing";
+    }
+
+    // USER PROFILES AND FRIEND IDS
     match /users/{userId} {
+
       allow read: if signedIn();
 
       allow create, update: if signedIn()
@@ -40,8 +63,18 @@ service cloud.firestore {
         && request.resource.data.hostUid == request.auth.uid
         && request.resource.data.status == "waiting"
         && request.resource.data.maxPlayers >= 2
-        && request.resource.data.maxPlayers <= 6;
+        && request.resource.data.maxPlayers <= 6
+        && request.resource.data.keys().hasAll([
+          "roomCode",
+          "hostUid",
+          "status",
+          "maxPlayers",
+          "createdAt",
+          "updatedAt"
+        ]);
 
+      // Host can change game status, game state and timestamps.
+      // Members can update only updatedAt.
       allow update: if isRoomMember(roomId)
         && request.resource.data.hostUid == resource.data.hostUid
         && request.resource.data.diff(resource.data)
@@ -49,13 +82,29 @@ service cloud.firestore {
           .hasOnly([
             "status",
             "updatedAt",
+            "startedAt",
             "gameState",
             "lastUpdatedBy"
           ])
         && (
-          !request.resource.data.diff(resource.data)
-            .affectedKeys().hasAny(["status"])
-          || isRoomHost(roomId)
+          (
+            request.resource.data.diff(resource.data)
+              .affectedKeys()
+              .hasOnly(["updatedAt"])
+          )
+          ||
+          (
+            isRoomHost(roomId)
+            && (
+              !request.resource.data.diff(resource.data)
+                .affectedKeys().hasAny(["status"])
+              || request.resource.data.status in [
+                "waiting",
+                "playing",
+                "closed"
+              ]
+            )
+          )
         );
 
       allow delete: if false;
@@ -67,13 +116,19 @@ service cloud.firestore {
 
         allow create: if signedIn()
           && request.auth.uid == playerId
+          && roomIsWaiting(roomId)
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.seat >= 0
-          && request.resource.data.seat <= 5;
+          && request.resource.data.seat < 6
+          && request.resource.data.seat <
+            get(
+              /databases/$(database)/documents/rooms/$(roomId)
+            ).data.maxPlayers;
 
         allow update: if signedIn()
           && request.auth.uid == playerId
           && request.resource.data.uid == resource.data.uid
+          && request.resource.data.seat == resource.data.seat
           && request.resource.data.diff(resource.data)
             .affectedKeys()
             .hasOnly([
@@ -86,6 +141,53 @@ service cloud.firestore {
 
         allow delete: if signedIn()
           && request.auth.uid == playerId;
+      }
+
+      // ONLINE GAME COMMANDS
+      match /commands/{commandId} {
+
+        // Only room host can read commands.
+        allow read: if isRoomHost(roomId);
+
+        // A signed-in room member can send a valid command.
+        allow create: if isRoomMember(roomId)
+          && roomIsPlaying(roomId)
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.type in [
+            "ROLL_DICE",
+            "MOVE_TOKEN"
+          ]
+          && request.resource.data.keys().hasAll([
+            "uid",
+            "type",
+            "createdAt"
+          ])
+          && request.resource.data.keys().hasOnly([
+            "uid",
+            "type",
+            "createdAt",
+            "tokenIndex"
+          ])
+          && (
+            (
+              request.resource.data.type == "ROLL_DICE"
+              && !request.resource.data.keys()
+                .hasAny(["tokenIndex"])
+            )
+            ||
+            (
+              request.resource.data.type == "MOVE_TOKEN"
+              && request.resource.data.tokenIndex is int
+              && request.resource.data.tokenIndex >= 0
+              && request.resource.data.tokenIndex <= 3
+            )
+          );
+
+        // Only host can delete processed commands.
+        allow delete: if isRoomHost(roomId);
+
+        // Commands cannot be edited after creation.
+        allow update: if false;
       }
     }
   }
