@@ -531,7 +531,96 @@ fun QuickPlayDialog(
                                     Text(
                                         "You are the room host.",
                                         color = RoyalGold
-                                    )
+                                        )
+
+                                val allPlayersReady =
+                                        room.players.size in 2..room.maxPlayers &&
+                                        room.players.all { it.isReady } &&
+                                        room.players.map { it.seat }.sorted() ==
+                                        room.players.indices.toList()
+
+                                  Button(
+                            onClick = {
+                                val repo = repository
+
+                                if (repo == null) {
+                                    message = "Firebase repository unavailable."
+                            } else {
+                                loading = true
+                                message = "Starting game and saving initial state..."
+
+                val sortedPlayers = room.players.sortedBy { it.seat }
+
+                val defaultSlots = LudoEngine.defaultSetupSlots(
+                    playerCount = sortedPlayers.size,
+                    humanName = "Nirmal Gupta",
+                    humanAvatarId = "king"
+                )
+
+                val onlineSlots = sortedPlayers.mapIndexed { index, player ->
+                    defaultSlots[index].copy(
+                        seatIndex = index,
+                        name = player.name,
+                        control = PlayerControl.HUMAN,
+                        avatarId = player.avatarId
+                    )
+                }
+
+                val config = GameConfig(
+                    playerCount = sortedPlayers.size,
+                    slots = onlineSlots,
+                    duration = state.duration,
+                    isQuickPlay = true
+                )
+
+                val initialGame = LudoEngine.createGame(config)
+                val encodedState = OnlineGameStateCodec.encode(initialGame)
+
+                repo.startRoom(
+                    roomCode = room.roomCode,
+                    initialGameState = encodedState,
+                    onSuccess = {
+                        loading = false
+                        message = "Game started! Initial state Firebase mein save ho gayi."
+                    },
+                    onError = { error ->
+                        loading = false
+                        message = error
+                    }
+                )
+            }
+        },
+        enabled = allPlayersReady &&
+            !loading &&
+            room.status == "waiting",
+        colors = ButtonDefaults.buttonColors(
+            containerColor = EmeraldAccent,
+            contentColor = RoyalNavyDeep
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(50.dp)
+    ) {
+        Text(
+            "START GAME",
+            fontWeight = FontWeight.Bold
+        )
+    }
+
+    if (!allPlayersReady) {
+        Text(
+            "Game start karne ke liye kam se kam 2 players aur sabhi ka Ready hona zaroori hai.",
+            color = TextMuted,
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
+
+    Text(
+        "Host controls the game start.",
+        color = TextMuted,
+        style = MaterialTheme.typography.bodySmall
+    )
+    }
                                     Text(
                                         "Room lobby is live. Turn-by-turn game synchronization will be connected in the next integration step.",
                                         color = TextMuted,
