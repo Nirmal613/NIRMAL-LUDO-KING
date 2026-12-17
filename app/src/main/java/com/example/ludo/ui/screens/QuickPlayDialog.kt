@@ -58,6 +58,10 @@ import com.example.ui.theme.RoyalNavyDeep
 import com.example.ui.theme.RoyalVelvet
 import com.example.ui.theme.TextLight
 import com.example.ui.theme.TextMuted
+import com.example.ludo.data.OnlineGameStateCodec
+import com.example.ludo.engine.GameConfig
+import com.example.ludo.engine.LudoEngine
+import com.example.ludo.engine.PlayerControl
 
 @Composable
 fun QuickPlayDialog(
