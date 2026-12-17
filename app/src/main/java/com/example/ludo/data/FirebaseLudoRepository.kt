@@ -3,10 +3,10 @@ package com.example.ludo.data
 
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.SetOptions
-import com.google.firebase.firestore.FieldValue
 import java.util.Locale
 import kotlin.random.Random
 
@@ -109,6 +109,10 @@ class FirebaseLudoRepository(
             return
         }
 
+        val safeName = playerName.trim()
+            .take(16)
+            .ifBlank { "Player" }
+
         val userRef = db.collection(USERS).document(uid)
 
         userRef.get()
@@ -118,7 +122,7 @@ class FirebaseLudoRepository(
                 if (!savedFriendId.isNullOrBlank()) {
                     userRef.set(
                         mapOf(
-                            "name" to FIRST_PLAYER_NAME,
+                            "name" to safeName,
                             "avatarId" to avatarId,
                             "updatedAt" to FieldValue.serverTimestamp()
                         ),
@@ -132,12 +136,12 @@ class FirebaseLudoRepository(
                 }
 
                 createUniqueFriendId(
-                    userRef,
-                    playerName,
-                    avatarId,
-                    5,
-                    onSuccess,
-                    onError
+                    userRef = userRef,
+                    playerName = safeName,
+                    avatarId = avatarId,
+                    attemptsLeft = 5,
+                    onSuccess = onSuccess,
+                    onError = onError
                 )
             }
             .addOnFailureListener {
@@ -179,7 +183,7 @@ class FirebaseLudoRepository(
 
                 val data = mapOf(
                     "friendId" to friendId,
-                    "name" to FIRST_PLAYER_NAME,
+                    "name" to playerName,
                     "avatarId" to avatarId,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
@@ -200,6 +204,7 @@ class FirebaseLudoRepository(
 
     private fun generateFriendId(): String {
         val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
         return buildString {
             repeat(8) {
                 append(alphabet[Random.nextInt(alphabet.length)])
@@ -224,11 +229,11 @@ class FirebaseLudoRepository(
         val safePlayerCount = maxPlayers.coerceIn(2, MAX_PLAYERS)
 
         getOrCreateFriendId(
-            playerName,
-            avatarId,
+            playerName = FIRST_PLAYER_NAME,
+            avatarId = avatarId,
             onSuccess = { friendId ->
                 findUnusedRoomCode(
-                    8,
+                    attemptsLeft = 8,
                     onSuccess = { roomCode ->
                         val roomRef = db.collection(ROOMS)
                             .document(roomCode)
@@ -263,7 +268,8 @@ class FirebaseLudoRepository(
                                     .addOnFailureListener {
                                         roomRef.delete()
                                         onError(
-                                            it.message ?: "Host room mein add nahi hua."
+                                            it.message
+                                                ?: "Host room mein add nahi hua."
                                         )
                                     }
                             }
@@ -310,6 +316,7 @@ class FirebaseLudoRepository(
 
     private fun generateRoomCode(): String {
         val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
         return buildString {
             repeat(6) {
                 append(alphabet[Random.nextInt(alphabet.length)])
@@ -338,9 +345,13 @@ class FirebaseLudoRepository(
             return
         }
 
+        val safeName = playerName.trim()
+            .take(16)
+            .ifBlank { "Player" }
+
         getOrCreateFriendId(
-            playerName,
-            avatarId,
+            playerName = safeName,
+            avatarId = avatarId,
             onSuccess = { friendId ->
                 val roomRef = db.collection(ROOMS).document(code)
 
@@ -357,7 +368,9 @@ class FirebaseLudoRepository(
                         }
 
                         val maxPlayers =
-                            (roomSnapshot.getLong("maxPlayers") ?: 4L).toInt()
+                            (roomSnapshot.getLong("maxPlayers") ?: 4L)
+                                .toInt()
+                                .coerceIn(2, MAX_PLAYERS)
 
                         roomRef.collection(PLAYERS)
                             .get()
@@ -378,19 +391,16 @@ class FirebaseLudoRepository(
                                 val occupied = playersSnapshot.documents
                                     .mapNotNull {
                                         it.getLong("seat")?.toInt()
-                                    }.toSet()
+                                    }
+                                    .toSet()
 
-                                val freeSeat = (0 until maxPlayers)
+                                val freeSeat = (1 until maxPlayers)
                                     .firstOrNull { it !in occupied }
 
                                 if (freeSeat == null) {
                                     onError("Seat available nahi hai.")
                                     return@addOnSuccessListener
                                 }
-
-                                val safeName = playerName.trim()
-                                    .take(16)
-                                    .ifBlank { "Player ${freeSeat + 1}" }
 
                                 val playerData = mapOf(
                                     "uid" to uid,
@@ -413,11 +423,15 @@ class FirebaseLudoRepository(
                                         onSuccess(code)
                                     }
                                     .addOnFailureListener {
-                                        onError(it.message ?: "Room join failed.")
+                                        onError(
+                                            it.message ?: "Room join failed."
+                                        )
                                     }
                             }
                             .addOnFailureListener {
-                                onError(it.message ?: "Players list load failed.")
+                                onError(
+                                    it.message ?: "Players list load failed."
+                                )
                             }
                     }
                     .addOnFailureListener {
@@ -467,6 +481,7 @@ class FirebaseLudoRepository(
                 onError(error.message ?: "Room listener error.")
                 return@addSnapshotListener
             }
+
             latestRoom = snapshot
             publish()
         }
@@ -485,7 +500,9 @@ class FirebaseLudoRepository(
                 publish()
             }
 
-        return RoomSubscription(listOf(roomListener, playersListener))
+        return RoomSubscription(
+            listOf(roomListener, playersListener)
+        )
     }
 
     private fun DocumentSnapshot.toOnlinePlayer(): OnlinePlayer? {
@@ -524,7 +541,9 @@ class FirebaseLudoRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             )
-            .addOnSuccessListener { onSuccess() }
+            .addOnSuccessListener {
+                onSuccess()
+            }
             .addOnFailureListener {
                 onError(it.message ?: "Ready status update failed.")
             }
@@ -557,17 +576,71 @@ class FirebaseLudoRepository(
                     return@addOnSuccessListener
                 }
 
-                roomRef.update(
-                    mapOf(
-                        "status" to "playing",
-                        "startedAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).addOnSuccessListener {
-                    onSuccess()
-                }.addOnFailureListener {
-                    onError(it.message ?: "Game start failed.")
+                if (snapshot.getString("status") != "waiting") {
+                    onError("Room already start ya close ho chuka hai.")
+                    return@addOnSuccessListener
                 }
+
+                val maxPlayers =
+                    (snapshot.getLong("maxPlayers") ?: 4L).toInt()
+
+                roomRef.collection(PLAYERS)
+                    .get()
+                    .addOnSuccessListener { playersSnapshot ->
+                        val players = playersSnapshot.documents
+
+                        if (players.size < 2) {
+                            onError("Game start karne ke liye kam-se-kam 2 players chahiye.")
+                            return@addOnSuccessListener
+                        }
+
+                        if (players.size > maxPlayers) {
+                            onError("Room player limit se zyada hai.")
+                            return@addOnSuccessListener
+                        }
+
+                        val hostPlayer = players.firstOrNull {
+                            it.id == uid
+                        }
+
+                        if (hostPlayer == null) {
+                            onError("Host player room mein nahi mila.")
+                            return@addOnSuccessListener
+                        }
+
+                        val allReady = players.all {
+                            it.getBoolean("isReady") == true
+                        }
+
+                        if (!allReady) {
+                            onError("Game start karne se pehle sabhi players Ready hon.")
+                            return@addOnSuccessListener
+                        }
+
+                        val seats = players.mapNotNull {
+                            it.getLong("seat")?.toInt()
+                        }
+
+                        if (seats.toSet().size != seats.size) {
+                            onError("Duplicate player seats detected.")
+                            return@addOnSuccessListener
+                        }
+
+                        roomRef.update(
+                            mapOf(
+                                "status" to "playing",
+                                "startedAt" to FieldValue.serverTimestamp(),
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        ).addOnSuccessListener {
+                            onSuccess()
+                        }.addOnFailureListener {
+                            onError(it.message ?: "Game start failed.")
+                        }
+                    }
+                    .addOnFailureListener {
+                        onError(it.message ?: "Players check failed.")
+                    }
             }
             .addOnFailureListener {
                 onError(it.message ?: "Room check failed.")
@@ -602,6 +675,11 @@ class FirebaseLudoRepository(
                     return@addOnSuccessListener
                 }
 
+                if (snapshot.getString("hostUid") != uid) {
+                    onError("Sirf host game state update kar sakta hai.")
+                    return@addOnSuccessListener
+                }
+
                 roomRef.update(
                     mapOf(
                         "gameState" to gameState,
@@ -615,7 +693,7 @@ class FirebaseLudoRepository(
                 }
             }
             .addOnFailureListener {
-                onError(it.message ?: "Room check failed.")
+                onError(it.message ?: "Room load failed.")
             }
     }
 
@@ -668,9 +746,11 @@ class FirebaseLudoRepository(
             return
         }
 
-        if (commandType == "MOVE_TOKEN" && tokenIndex == null) {
-            onError("Token index required.")
-            return
+        if (commandType == "MOVE_TOKEN") {
+            if (tokenIndex == null || tokenIndex !in 0..3) {
+                onError("Valid token index 0 se 3 ke beech hona chahiye.")
+                return
+            }
         }
 
         val command = hashMapOf<String, Any>(
@@ -687,7 +767,9 @@ class FirebaseLudoRepository(
             .document(roomCode.trim().uppercase(Locale.ROOT))
             .collection(COMMANDS)
             .add(command)
-            .addOnSuccessListener { onSuccess() }
+            .addOnSuccessListener {
+                onSuccess()
+            }
             .addOnFailureListener {
                 onError(it.message ?: "Command send failed.")
             }
@@ -775,7 +857,9 @@ class FirebaseLudoRepository(
 
                 roomUpdate.addOnSuccessListener {
                     playerRef.delete()
-                        .addOnSuccessListener { onSuccess() }
+                        .addOnSuccessListener {
+                            onSuccess()
+                        }
                         .addOnFailureListener {
                             onError(it.message ?: "Room leave failed.")
                         }
@@ -821,4 +905,3 @@ class FirebaseLudoRepository(
     }
 }
 
-                
